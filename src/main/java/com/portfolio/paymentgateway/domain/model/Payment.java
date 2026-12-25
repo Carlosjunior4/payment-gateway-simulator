@@ -31,7 +31,7 @@ public final class Payment {
     public void authorize(String bankReference, Instant now) {
         requirePending();
         String validatedBankReference = requireText(bankReference, "Bank reference is required");
-        Instant transitionTime = requireTime(now);
+        Instant transitionTime = transitionTime(now);
         this.bankReference = validatedBankReference;
         this.status = PaymentStatus.AUTHORIZED;
         this.updatedAt = transitionTime;
@@ -48,10 +48,17 @@ public final class Payment {
     private void markFailed(PaymentStatus terminalStatus, String code, Instant now) {
         requirePending();
         String validatedFailureCode = requireText(code, "Failure code is required");
-        Instant transitionTime = requireTime(now);
+        Instant transitionTime = transitionTime(now);
         this.failureCode = validatedFailureCode;
         this.status = terminalStatus;
         this.updatedAt = transitionTime;
+    }
+
+    private Instant transitionTime(Instant now) {
+        if (requireTime(now).isBefore(createdAt)) {
+            throw new IllegalArgumentException("Transition cannot precede payment creation");
+        }
+        return now;
     }
 
     private void requirePending() {

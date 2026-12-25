@@ -16,6 +16,21 @@ class PaymentTest {
     private static final Instant UPDATED_AT = Instant.parse("2026-01-01T10:00:05Z");
 
     @Test
+    void rejectsBackdatedEventsWithoutMutatingState() {
+        Payment payment = newPayment();
+        Instant before = CREATED_AT.minusNanos(1);
+        assertThrows(IllegalArgumentException.class, () -> payment.authorize("ref", before));
+        assertThrows(IllegalArgumentException.class, () -> payment.decline("limit", before));
+        assertThrows(IllegalArgumentException.class, () -> payment.fail("timeout", before));
+        assertEquals(PaymentStatus.PENDING, payment.status());
+        assertEquals(CREATED_AT, payment.updatedAt());
+        assertEquals(null, payment.bankReference());
+        assertEquals(null, payment.failureCode());
+        payment.authorize("ref", CREATED_AT);
+        assertEquals(PaymentStatus.AUTHORIZED, payment.status());
+    }
+
+    @Test
     void startsPendingAndCanBeAuthorizedOnce() {
         Payment payment = newPayment();
 
