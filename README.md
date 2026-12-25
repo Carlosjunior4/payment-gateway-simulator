@@ -1,6 +1,24 @@
 # Payment Gateway Simulator
 
-Portfolio project demonstrating asynchronous payment processing with Java 25, Spring Boot, PostgreSQL, and Redis.
+What happens if a client retries a payment after a timeout? This Java 25 and Spring Boot simulator combines PostgreSQL idempotency records, asynchronous bank callbacks and Redis rate limiting to handle that case.
+
+[Interactive browser simulation](https://raw.githack.com/Carlosjunior4/payment-gateway-simulator/portfolio-review/docs/index.html) · [CI runs](https://github.com/Carlosjunior4/payment-gateway-simulator/actions/workflows/ci.yml) · [Tests](src/test) · [Run locally](#local-dependencies)
+
+## Trace a retry
+
+```mermaid
+sequenceDiagram
+    Client->>API: Create payment with key K
+    API->>PostgreSQL: Store payment, key and outbox event
+    API-->>Client: 202 Accepted
+    Client->>API: Retry with the same key and payload
+    API-->>Client: Replay original response
+    Worker->>Bank: Submit payment
+    Bank-->>API: Signed callback
+    API->>PostgreSQL: Record callback for processing
+```
+
+Use the example below twice, then change the amount while retaining the key. The third request returns HTTP 409. A separate domain invariant prevents transitions dated before payment creation. A rejected transition leaves the pending payment unchanged.
 
 ## Architecture
 
@@ -35,7 +53,7 @@ Redis applies a distributed fixed-window limit of 60 payment-creation requests p
 Requirements: Docker Compose, JDK 25, and Maven 3.9 or newer. Copy the example environment file, then start the stack:
 
 ```bash
-Copy-Item .env.example .env
+cp .env.example .env
 docker compose up --build -d
 ```
 

@@ -7,6 +7,7 @@
 !.gitattributes
 !.editorconfig
 !README.md
+!/docs/index.html
 
 # Maven and application source/configuration
 !.dockerignore
