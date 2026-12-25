@@ -2,7 +2,7 @@
 
 What happens if a client retries a payment after a timeout? This Java 25 and Spring Boot simulator combines PostgreSQL idempotency records, asynchronous bank callbacks and Redis rate limiting to handle that case.
 
-[Interactive browser simulation](https://raw.githack.com/Carlosjunior4/payment-gateway-simulator/portfolio-review/docs/index.html) · [CI runs](https://github.com/Carlosjunior4/payment-gateway-simulator/actions/workflows/ci.yml) · [Tests](src/test) · [Run locally](#local-dependencies)
+[Interactive browser simulation](https://raw.githack.com/Carlosjunior4/payment-gateway-simulator/main/docs/index.html) · [CI runs](https://github.com/Carlosjunior4/payment-gateway-simulator/actions/workflows/ci.yml) · [Tests](src/test) · [Run locally](#local-dependencies)
 
 ## Trace a retry
 
