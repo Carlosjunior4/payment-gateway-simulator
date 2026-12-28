@@ -4,9 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 public final class CircuitBreaker {
@@ -14,10 +11,10 @@ public final class CircuitBreaker {
     private final int failureThreshold;
     private final Duration openDuration;
     private final Clock clock;
-    private final AtomicInteger consecutiveFailures = new AtomicInteger();
-    private final AtomicBoolean halfOpenProbeInFlight = new AtomicBoolean();
-    private final AtomicReference<State> state = new AtomicReference<>(State.CLOSED);
-    private volatile Instant openedAt;
+    private int consecutiveFailures;
+    private State state = State.CLOSED;
+    private Instant openedAt;
+    private long generation;
 
     public CircuitBreaker(int failureThreshold, Duration openDuration, Clock clock) {
         if (failureThreshold < 1) {
@@ -32,65 +29,47 @@ public final class CircuitBreaker {
     }
 
     public <T> T execute(Supplier<T> operation) {
-        boolean probe = acquirePermission();
+        Objects.requireNonNull(operation);
+        long ticket = acquirePermission();
+        boolean success = false;
         try {
             T result = operation.get();
-            onSuccess(probe);
+            success = true;
             return result;
-        } catch (RuntimeException exception) {
-            onFailure(probe);
-            throw exception;
         } finally {
-            if (probe) {
-                halfOpenProbeInFlight.set(false);
-            }
+            complete(ticket, success);
         }
     }
 
-    private boolean acquirePermission() {
-        while (true) {
-            State current = state.get();
-            if (current == State.CLOSED) {
-                return false;
-            }
-            if (current == State.OPEN) {
-                if (clock.instant().isBefore(openedAt.plus(openDuration))) {
-                    throw new CircuitOpenException();
-                }
-                if (!state.compareAndSet(State.OPEN, State.HALF_OPEN)) {
-                    continue;
-                }
-            }
-            if (halfOpenProbeInFlight.compareAndSet(false, true)) {
-                return true;
-            }
+    // Only the state transition is synchronized. Bank calls run outside the monitor.
+    private synchronized long acquirePermission() {
+        if (state == State.HALF_OPEN) {
             throw new CircuitOpenException();
         }
-    }
-
-    private void onSuccess(boolean probe) {
-        if (probe) {
-            consecutiveFailures.set(0);
-            state.compareAndSet(State.HALF_OPEN, State.CLOSED);
-        } else if (state.get() == State.CLOSED) {
-            consecutiveFailures.set(0);
+        if (state == State.OPEN) {
+            if (clock.instant().isBefore(openedAt.plus(openDuration))) {
+                throw new CircuitOpenException();
+            }
+            state = State.HALF_OPEN;
         }
+        return generation;
     }
 
-    private void onFailure(boolean probe) {
-        if (probe) {
+    private synchronized void complete(long ticket, boolean success) {
+        // A slow call from before the outage must not affect the recovered circuit.
+        if (ticket != generation) return;
+        if (success) {
+            consecutiveFailures = 0;
+            state = State.CLOSED;
+        } else if (state == State.HALF_OPEN || ++consecutiveFailures >= failureThreshold) {
             openedAt = clock.instant();
-            state.set(State.OPEN);
-            return;
-        }
-        if (state.get() == State.CLOSED && consecutiveFailures.incrementAndGet() >= failureThreshold) {
-            openedAt = clock.instant();
-            state.compareAndSet(State.CLOSED, State.OPEN);
+            state = State.OPEN;
+            generation++;
         }
     }
 
-    State state() {
-        return state.get();
+    synchronized State state() {
+        return state;
     }
 
     enum State {
