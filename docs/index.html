@@ -1,56 +1,80 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Payment retries | Interactive example</title>
+<title>Payment gateway | Request replay</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#101b29;color:#f4f7fa;font:17px/1.55 system-ui}
-main{width:min(660px,92%);margin:8vh auto}
-small,a{color:#7fe6ca}
-h1{font-size:clamp(32px,7vw,54px);line-height:1.1;letter-spacing:-.04em;margin:18px 0}
-p,li{color:#bfcede}
-section{background:#1c2e43;border-radius:18px;padding:clamp(16px,4vw,32px);margin:28px 0}
-output{display:block;font-size:clamp(22px,5vw,34px);font-weight:650;margin-bottom:20px}
-button{background:#91edd1;color:#102536;border:0;border-radius:8px;font:600 15px system-ui;padding:13px;margin:3px;cursor:pointer}
-button:hover{background:white}
-button:last-child{background:#344b64;color:white}
-ol{padding-left:24px;overflow-wrap:anywhere}
+* { box-sizing: border-box }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums }
+main { width: min(92%, 850px); margin: clamp(24px,7vh,88px) auto }
+h1 { font-size: clamp(30px,5vw,48px); line-height: 1.1; letter-spacing: -.04em }
+button, input, select { font: inherit; padding: .65rem .85rem; border-radius: 7px; min-height: 44px }
+button { cursor: pointer; border: none; font-weight: 600 }
+button:disabled { opacity: .45; cursor: default }
+button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px }
+a { color: inherit }
+output { display: block }
+body { background: #f6f5fa; color: #242334 }
+main { max-width: 740px }
+b,code,pre { font-family: ui-monospace,monospace }
+header { color: #59449c }
+section { background: white; padding: clamp(14px,4vw,32px); border: 1px solid #dedbe8; border-radius: 14px }
+pre { padding: 18px; background: #242334; color: #d5e7fc; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 9px }
+button { background: #563e9c; color: white; margin: 4px 0 }
+#next { background: #e9e4f7; color: #453180 }
+output { font-weight: 700; margin: 12px 0 }
+li { padding: 8px; border-bottom: 1px solid #dedbe8 }
+ol { padding-left: 22px }
 </style>
+</head>
+<body>
 <main>
-<small>CARLOS JUNIOR / INTERACTIVE EXAMPLE</small>
-<h1>Payment retries</h1>
-<p>Send a payment, repeat it and then change the amount. All requests use the same idempotency key.</p>
+<header><a href="https://github.com/Carlosjunior4/payment-gateway-simulator">Payment Gateway Simulator</a></header>
+<h1>Did the first request go through?</h1>
+<p>Send the same amount twice. Then change it without changing the order key.</p>
 <section>
-<output></output>
-<button>Send BRL 12.99</button>
-<button>Send BRL 19.99</button>
-<button onclick="location.reload()">Reset</button>
-<ol aria-live="polite"></ol>
+<code>POST /api/v1/payments</code>
+<p>Idempotency-Key: <b>order-1</b></p>
+<button data-value="1299">Send R$ 12,99</button>
+<button data-value="1999">Send R$ 19,99</button>
+<button id="next">New order key</button>
+<pre role="status">Waiting for a request</pre>
+<output>0 requests · 0 payments</output>
 </section>
-<p>Browser simulation with sample data. No API calls or persistent storage.</p>
-<a href="https://github.com/Carlosjunior4/payment-gateway-simulator/tree/main">Explore the implementation on GitHub →</a>
+<ol reversed></ol>
+<p>This browser example tracks the creation step only. A 202 response means the request was accepted. Bank authorization happens later.</p>
 </main>
 <script>
-let saved = null;
-function describe() { return saved === null ? 'No payment yet' : '1 payment · BRL ' + (saved / 100).toFixed(2); }
-function run(i) {
-  const amount = [1299, 1999][i];
-  if (saved === null) {
-    saved = amount;
-    return '202 · Created payment for order-1';
-  }
-  return saved === amount ? '202 · Replayed original response' : '409 · Key already used with another amount';
-}
-const summary = document.querySelector('output');
-summary.textContent = describe();
-document.querySelectorAll('section button:not(:last-of-type)').forEach((button, index) => {
+const payments = new Map();
+let order = 1;
+let calls = 0;
+const key = document.querySelector("b");
+const response = document.querySelector("pre");
+document.querySelector("#next").onclick = () => {
+  key.textContent = "order-" + (++order);
+  response.textContent = "Ready for a new payment";
+};
+
+for (const button of document.querySelectorAll("[data-value]")) {
   button.onclick = () => {
-    const event = document.createElement('li');
-    event.textContent = run(index);
-    summary.textContent = describe();
-    document.querySelector('ol').prepend(event);
+    const amount = Number(button.dataset.value);
+    const saved = payments.get(key.textContent);
+    const conflict = saved && saved.amount !== amount;
+    if (!saved) payments.set(key.textContent, { id: "pay-" + order, amount });
+    const payment = payments.get(key.textContent);
+    const result = conflict ? "409 Conflict" : saved ? "202 Replayed" : "202 Accepted";
+    response.textContent = result + "\n" + (conflict
+      ? "The original amount is unchanged. Use a new key for a new order."
+      : payment.id + " · BRL " + (payment.amount / 100).toFixed(2));
+    const row = document.createElement("li");
+    row.textContent = key.textContent + " · " + button.textContent + " · " + result;
+    document.querySelector("ol").prepend(row);
+    calls++;
+    document.querySelector("output").textContent = calls + (calls === 1 ? " request" : " requests")
+      + " · " + payments.size + (payments.size === 1 ? " payment" : " payments");
   };
-});
+}
 </script>
+</body>
 </html>

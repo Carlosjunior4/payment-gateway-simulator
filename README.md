@@ -105,3 +105,12 @@ GitHub Actions runs `mvn verify` on Java 25 for pushes and pull requests to `mai
 ## Data and security
 
 Amounts are represented as integer minor units (for example, cents), never floating-point numbers. Cardholder data is out of scope; do not store card numbers, security codes, credentials, or real payment-provider secrets in this simulator.
+
+## When the bank comes back
+
+A slow response can arrive after the simulated bank has recovered. The breaker
+tracks which outage a call belongs to. Once it opens, earlier calls can finish
+but cannot reset the failure count or reopen the recovered circuit. At the end
+of the cooldown one request probes the bank. A failed probe starts a fresh
+cooldown. Run `mvn -Dtest=CircuitBreakerTest test` to exercise both cases with a
+controlled clock, without waiting for a real outage.
